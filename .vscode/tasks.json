@@ -1,0 +1,18 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"type": "npm",
+			"script": "watch",
+			"path": "extension",
+			"label": "watch-extension",
+			"isBackground": true,
+			"problemMatcher": "$tsc-watch",
+			"presentation": {
+				"reveal": "silent",
+				"group": "watch"
+			},
+			"group": "build"
+		}
+	]
+}

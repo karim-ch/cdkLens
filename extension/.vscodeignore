@@ -1,0 +1,12 @@
+**
+!package.json
+!README.md
+!CHANGELOG.md
+!LICENSE
+!THIRD_PARTY_NOTICES.txt
+!db.json.gz
+!dist/extension.js
+!dist/synth-worker.js
+!dist/synth-worker.py
+!media/**
+media/icon.svg

@@ -1,0 +1,13 @@
+{
+	"version": "0.2.0",
+	"configurations": [
+		{
+			"name": "Run cdkLens (sample app)",
+			"type": "extensionHost",
+			"request": "launch",
+			"args": ["${workspaceFolder}/examples/sample-app", "--extensionDevelopmentPath=${workspaceFolder}/extension"],
+			"outFiles": ["${workspaceFolder}/extension/dist/**/*.js"],
+			"preLaunchTask": "watch-extension"
+		}
+	]
+}

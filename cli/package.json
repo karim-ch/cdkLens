@@ -1,0 +1,29 @@
+{
+	"name": "cdklens",
+	"version": "0.11.1",
+	"description": "See what every line of your AWS CDK app deploys and preview an edit across every stack.",
+	"license": "MIT",
+	"bin": {
+		"cdklens": "dist/cli.js"
+	},
+	"files": [
+		"dist",
+		"db.json.gz",
+		"THIRD_PARTY_NOTICES.txt"
+	],
+	"engines": {
+		"node": ">=18"
+	},
+	"keywords": [
+		"aws",
+		"cdk",
+		"aws-cdk",
+		"cloudformation",
+		"diff",
+		"blast-radius",
+		"infrastructure-as-code"
+	],
+	"scripts": {
+		"build": "node build.mjs"
+	}
+}

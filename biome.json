@@ -1,0 +1,37 @@
+{
+	"$schema": "./extension/node_modules/@biomejs/biome/configuration_schema.json",
+	"files": {
+		"includes": [
+			"extension/src/**",
+			"extension/media/**/*.js",
+			"extension/media/**/*.css",
+			"extension/scripts/**",
+			"cli/build.mjs",
+			"examples/sample-app/bin/**",
+			"examples/sample-app/lib/**",
+			"!!**/.venv"
+		]
+	},
+	"formatter": {
+		"indentStyle": "tab",
+		"lineWidth": 120
+	},
+	"linter": {
+		"rules": {
+			"style": {
+				"noNonNullAssertion": "off",
+				"noDescendingSpecificity": "off"
+			},
+			"complexity": {
+				"noImportantStyles": "off"
+			}
+		}
+	},
+	"assist": {
+		"actions": {
+			"source": {
+				"organizeImports": "on"
+			}
+		}
+	}
+}

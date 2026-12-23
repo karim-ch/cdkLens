@@ -1,0 +1,26 @@
+node_modules/
+cdk.out/
+dist/
+*.tsbuildinfo
+cdk.context.json
+.idea/
+cdklens.local.json
+*.vsix
+extension/db.json.gz
+cli/db.json.gz
+cli/media/
+extension/README.md
+extension/LICENSE
+extension/CHANGELOG.md
+*.tgz
+cli/LICENSE
+THIRD_PARTY_NOTICES.txt
+.venv/
+venv/
+__pycache__/
+.scratch/
+.worktrees/
+
+# VS Code downloaded by the integration test
+.vscode-test/
+docs/images/*.mp4

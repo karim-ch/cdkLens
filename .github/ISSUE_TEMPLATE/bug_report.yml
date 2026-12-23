@@ -1,0 +1,41 @@
+name: Bug report
+description: Something in cdkLens does not work as expected
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The smallest CDK snippet or steps that show it. The sample app in examples/ is a good starting point.
+  - type: input
+    id: version
+    attributes:
+      label: cdkLens version
+      placeholder: 0.4.1
+    validations:
+      required: true
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      options: [VS Code extension, CLI]
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: OS, Node.js and aws-cdk-lib versions
+      placeholder: macOS 15, Node 22, aws-cdk-lib 2.180
+  - type: textarea
+    id: output
+    attributes:
+      label: Output
+      description: From "cdkLens: Show Output" in VS Code, or the terminal for the CLI. Remove anything private.
+      render: text

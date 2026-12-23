@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install sample app
+        run: npm ci
+        working-directory: examples/sample-app
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Python sample app
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+        working-directory: examples/sample-app-python
+        if: matrix.os != 'windows-latest'
+      - name: Install Python sample app (Windows)
+        run: |
+          python -m venv .venv
+          .venv/Scripts/python -m pip install -r requirements.txt
+        working-directory: examples/sample-app-python
+        if: matrix.os == 'windows-latest'
+      - name: Install extension
+        run: npm ci
+        working-directory: extension
+      - name: Audit production dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: npm audit --omit=dev
+        working-directory: extension
+      - name: Lint
+        run: npm run lint
+        working-directory: extension
+      - name: Test
+        run: npm test
+        working-directory: extension
+      - name: Test inside VS Code
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a npm run test:vscode
+        working-directory: extension
+      - name: Package extension
+        if: matrix.os == 'ubuntu-latest'
+        run: npm run package
+        working-directory: extension
+      - uses: actions/upload-artifact@v5
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          name: cdklens-vsix
+          path: extension/*.vsix

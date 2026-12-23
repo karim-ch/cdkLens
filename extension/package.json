@@ -1,0 +1,388 @@
+{
+	"name": "cdklens",
+	"displayName": "cdkLens",
+	"description": "Like Argo CD and OpenLens, for AWS CDK: sync and health of every stack, the line of code behind each resource, and what an edit would change. Only reads from AWS.",
+	"version": "0.11.1",
+	"publisher": "karim-ch",
+	"license": "MIT",
+	"icon": "media/icon.png",
+	"galleryBanner": {
+		"color": "#1b1f2a",
+		"theme": "dark"
+	},
+	"engines": {
+		"vscode": "^1.85.0"
+	},
+	"categories": [
+		"Visualization",
+		"Other"
+	],
+	"keywords": [
+		"aws",
+		"cdk",
+		"aws-cdk",
+		"cloudformation",
+		"infrastructure as code",
+		"iac",
+		"codelens"
+	],
+	"main": "./dist/extension.js",
+	"capabilities": {
+		"untrustedWorkspaces": {
+			"supported": false,
+			"description": "cdkLens runs your CDK app to synthesize it."
+		},
+		"virtualWorkspaces": {
+			"supported": false,
+			"description": "cdkLens runs your CDK app, which needs the files on disk."
+		}
+	},
+	"activationEvents": [
+		"workspaceContains:**/cdk.json"
+	],
+	"contributes": {
+		"viewsContainers": {
+			"activitybar": [
+				{
+					"id": "cdkLens",
+					"title": "cdkLens",
+					"icon": "media/activitybar.svg"
+				}
+			]
+		},
+		"views": {
+			"cdkLens": [
+				{
+					"id": "cdkLens.explorer",
+					"name": "Constructs",
+					"icon": "media/activitybar.svg",
+					"contextualTitle": "cdkLens"
+				}
+			]
+		},
+		"viewsWelcome": [
+			{
+				"view": "cdkLens.explorer",
+				"contents": "Synthesizing your CDK app with source tracing on…",
+				"when": "cdkLens.state == synthesizing || cdkLens.state == idle"
+			},
+			{
+				"view": "cdkLens.explorer",
+				"contents": "No CDK app found. Open a folder that contains a cdk.json, or point cdkLens at one.\n[Choose CDK App](command:cdkLens.selectApp)\n[Open Settings](command:workbench.action.openSettings?%22cdkLens%22)",
+				"when": "cdkLens.state == no-app"
+			},
+			{
+				"view": "cdkLens.explorer",
+				"contents": "Synth failed. cdkLens runs your app the way cdk synth does, so the error comes from your app. Apps that need a target environment get one from the environment picker, or from the synth settings.\n[Choose Environment](command:cdkLens.selectEnvironment)\n[Show Output](command:cdkLens.showOutput)\n[Synth Settings](command:workbench.action.openSettings?%22cdkLens.synth%22)\n[Try Again](command:cdkLens.refresh)",
+				"when": "cdkLens.state == failed"
+			},
+			{
+				"view": "cdkLens.explorer",
+				"contents": "This workspace has several CDK apps. Choose the one cdkLens should inspect; it is remembered for this workspace.\n[Choose CDK App](command:cdkLens.selectApp)",
+				"when": "cdkLens.state == pick-app"
+			}
+		],
+		"commands": [
+			{
+				"command": "cdkLens.refresh",
+				"title": "Resynthesize",
+				"category": "cdkLens",
+				"icon": "$(refresh)"
+			},
+			{
+				"command": "cdkLens.openMap",
+				"title": "Open Dashboard",
+				"category": "cdkLens",
+				"icon": "$(dashboard)"
+			},
+			{
+				"command": "cdkLens.findConstruct",
+				"title": "Find Construct",
+				"category": "cdkLens",
+				"icon": "$(search)"
+			},
+			{
+				"command": "cdkLens.selectApp",
+				"title": "Choose CDK App",
+				"category": "cdkLens",
+				"icon": "$(folder-opened)"
+			},
+			{
+				"command": "cdkLens.selectEnvironment",
+				"title": "Select Environment",
+				"category": "cdkLens",
+				"icon": "$(server-environment)"
+			},
+			{
+				"command": "cdkLens.showOutput",
+				"title": "Show Synth Output",
+				"category": "cdkLens",
+				"icon": "$(output)"
+			},
+			{
+				"command": "cdkLens.inspect",
+				"title": "Inspect",
+				"category": "cdkLens",
+				"icon": "$(eye)"
+			},
+			{
+				"command": "cdkLens.goToSource",
+				"title": "Go to Source",
+				"category": "cdkLens",
+				"icon": "$(go-to-file)"
+			},
+			{
+				"command": "cdkLens.inspectSite",
+				"title": "Inspect Call Site",
+				"category": "cdkLens"
+			},
+			{
+				"command": "cdkLens.revealInExplorer",
+				"title": "Reveal in cdkLens",
+				"category": "cdkLens"
+			},
+			{
+				"command": "cdkLens.clearSaveMarks",
+				"title": "Clear Save Markers",
+				"category": "cdkLens",
+				"icon": "$(clear-all)"
+			},
+			{
+				"command": "cdkLens.connectAws",
+				"title": "Connect to AWS (read-only)",
+				"category": "cdkLens",
+				"icon": "$(cloud)"
+			},
+			{
+				"command": "cdkLens.disconnectAws",
+				"title": "Disconnect from AWS",
+				"category": "cdkLens",
+				"icon": "$(debug-disconnect)"
+			},
+			{
+				"command": "cdkLens.stopTailing",
+				"title": "Stop Tailing Logs",
+				"category": "cdkLens",
+				"icon": "$(debug-stop)"
+			}
+		],
+		"menus": {
+			"view/title": [
+				{
+					"command": "cdkLens.findConstruct",
+					"when": "view == cdkLens.explorer",
+					"group": "navigation@1"
+				},
+				{
+					"command": "cdkLens.openMap",
+					"when": "view == cdkLens.explorer",
+					"group": "navigation@2"
+				},
+				{
+					"command": "cdkLens.refresh",
+					"when": "view == cdkLens.explorer",
+					"group": "navigation@3"
+				},
+				{
+					"command": "cdkLens.selectApp",
+					"when": "view == cdkLens.explorer",
+					"group": "more@1"
+				},
+				{
+					"command": "cdkLens.selectEnvironment",
+					"when": "view == cdkLens.explorer",
+					"group": "more@2"
+				},
+				{
+					"command": "cdkLens.showOutput",
+					"when": "view == cdkLens.explorer",
+					"group": "more@3"
+				},
+				{
+					"command": "cdkLens.connectAws",
+					"when": "view == cdkLens.explorer",
+					"group": "more@4"
+				},
+				{
+					"command": "cdkLens.disconnectAws",
+					"when": "view == cdkLens.explorer",
+					"group": "more@5"
+				}
+			],
+			"view/item/context": [
+				{
+					"command": "cdkLens.goToSource",
+					"when": "view == cdkLens.explorer",
+					"group": "inline"
+				},
+				{
+					"command": "cdkLens.goToSource",
+					"when": "view == cdkLens.explorer",
+					"group": "navigation@1"
+				},
+				{
+					"command": "cdkLens.inspect",
+					"when": "view == cdkLens.explorer",
+					"group": "navigation@2"
+				}
+			],
+			"commandPalette": [
+				{
+					"command": "cdkLens.inspect",
+					"when": "false"
+				},
+				{
+					"command": "cdkLens.inspectSite",
+					"when": "false"
+				},
+				{
+					"command": "cdkLens.goToSource",
+					"when": "false"
+				},
+				{
+					"command": "cdkLens.revealInExplorer",
+					"when": "false"
+				}
+			]
+		},
+		"configuration": {
+			"title": "cdkLens",
+			"properties": {
+				"cdkLens.appPath": {
+					"type": "string",
+					"default": "",
+					"markdownDescription": "Folder holding the `cdk.json` to inspect, absolute or relative to the workspace. Empty means auto-detect."
+				},
+				"cdkLens.synth.command": {
+					"type": "string",
+					"default": "npx cdk synth",
+					"markdownDescription": "Leave as is for the fast path: cdkLens runs the app from `cdk.json` directly and falls back to this command for apps that need context lookups. Any other value always uses it. cdkLens never writes to your own `cdk.out`."
+				},
+				"cdkLens.synth.args": {
+					"type": "array",
+					"items": {
+						"type": "string"
+					},
+					"default": [],
+					"markdownDescription": "Extra arguments for synth, for example `[\"-c\", \"env=dev\"]`."
+				},
+				"cdkLens.synth.env": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "string"
+					},
+					"default": {},
+					"markdownDescription": "Extra environment variables for synth, for example `{ \"DEPLOY_ENV\": \"dev\" }`."
+				},
+				"cdkLens.environments": {
+					"type": "object",
+					"additionalProperties": {
+						"type": "object",
+						"properties": {
+							"env": {
+								"type": "object",
+								"additionalProperties": {
+									"type": "string"
+								}
+							},
+							"args": {
+								"type": "array",
+								"items": {
+									"type": "string"
+								}
+							},
+							"profile": {
+								"type": "string"
+							},
+							"region": {
+								"type": "string"
+							}
+						}
+					},
+					"default": {},
+					"markdownDescription": "Named environments for your own use, when the project has no `cdklens.config.json`. They replace the ones cdkLens detects from the app. Same shape as the file, for example `{ \"dev\": { \"profile\": \"dev\" }, \"prod\": { \"profile\": \"prod\", \"args\": [\"-c\", \"stage=prod\"] } }`."
+				},
+				"cdkLens.synthOnStartup": {
+					"type": "boolean",
+					"default": true,
+					"description": "Synthesize as soon as a CDK workspace opens."
+				},
+				"cdkLens.refreshOnSave": {
+					"type": "boolean",
+					"default": true,
+					"description": "Resynthesize after you save a source file in the CDK app."
+				},
+				"cdkLens.codeLens.enabled": {
+					"type": "boolean",
+					"default": true,
+					"description": "Show how many resources each line creates, above the line."
+				},
+				"cdkLens.saveGuard": {
+					"type": "string",
+					"enum": [
+						"all",
+						"replacements",
+						"off"
+					],
+					"default": "all",
+					"enumDescriptions": [
+						"Warn on replacements and deletions; show a status message for other changes.",
+						"Only warn when a save replaces or deletes resources.",
+						"Never check saves."
+					],
+					"markdownDescription": "After each save, compare the new synth with the previous one and mark the lines whose resources changed."
+				},
+				"cdkLens.aws.profile": {
+					"type": "string",
+					"default": "",
+					"markdownDescription": "AWS profile for the read-only live view (deploy status, failures, logs). Empty uses `AWS_PROFILE` or the default credential chain. cdkLens only calls read APIs and doesn't deploy."
+				},
+				"cdkLens.aws.region": {
+					"type": "string",
+					"default": "",
+					"markdownDescription": "Region for environment-agnostic stacks in the live view. Stacks with an explicit `env` use their own region."
+				}
+			}
+		}
+	},
+	"scripts": {
+		"compile": "tsc -p . && node scripts/copy-worker.mjs",
+		"watch": "tsc -p . -w",
+		"bundle": "node scripts/bundle.mjs",
+		"screenshots": "npm run compile && node scripts/screenshots.mjs",
+		"readme-images": "npm run compile && node scripts/readme-images.mjs",
+		"test": "npm run compile && node --test \"dist/test/*.test.js\"",
+		"package": "npx @vscode/vsce package --no-dependencies",
+		"vscode:prepublish": "node scripts/readme.mjs && npm run bundle",
+		"lint": "biome check ..",
+		"format": "biome check --write ..",
+		"test:vscode": "npm run compile && node dist/test-vscode/run.js"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "2.5.15",
+		"@types/node": "24.0.10",
+		"@types/vscode": "1.85.0",
+		"@vscode/test-electron": "4.0.0",
+		"esbuild": "^0.28.2",
+		"playwright-core": "1.56.1",
+		"typescript": "5.8.3"
+	},
+	"dependencies": {
+		"@aws-cdk/cloudformation-diff": "2.187.2",
+		"@aws-sdk/client-cloudformation": "3.1146.0",
+		"@aws-sdk/client-cloudwatch": "3.1146.0",
+		"@aws-sdk/client-cloudwatch-logs": "3.1146.0",
+		"@aws-sdk/client-ecs": "3.1146.0",
+		"@aws-sdk/client-sts": "3.1146.0",
+		"@aws-sdk/credential-providers": "3.1146.0",
+		"ts-morph": "28.0.0"
+	},
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/karim-ch/cdkLens"
+	},
+	"bugs": {
+		"url": "https://github.com/karim-ch/cdkLens/issues"
+	},
+	"homepage": "https://github.com/karim-ch/cdkLens#readme"
+}

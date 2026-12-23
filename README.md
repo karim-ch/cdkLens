@@ -19,11 +19,9 @@ One value in a shared construct can update 25 services in 4 environments, or rep
 
 ## Install
 
-Download both files from the [latest release](https://github.com/karim-ch/cdkLens/releases/latest).
+**VS Code.** Install [cdkLens from the Marketplace](https://marketplace.visualstudio.com/items?itemName=karim-ch.cdklens), or search for *cdkLens* in the Extensions view. Then open a folder with a `cdk.json`: cdkLens synthesizes the app when it opens and after each save.
 
-**VS Code.** Run *Extensions: Install from VSIX…* and pick `cdklens-<version>.vsix`. Then open a folder with a `cdk.json`: cdkLens synthesizes the app when it opens and after each save.
-
-**Command line.** In a folder with a `cdk.json`:
+**Command line.** Download `cdklens-<version>.tgz` from the [latest release](https://github.com/karim-ch/cdkLens/releases/latest). Then, in a folder with a `cdk.json`:
 
 ```sh
 npm install -g ./cdklens-<version>.tgz

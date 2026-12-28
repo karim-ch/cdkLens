@@ -12,6 +12,7 @@ import type { LiveStackDetail } from "../core/aws";
 import {
 	type AppContext,
 	deployCommand,
+	driftReportView,
 	eventHours,
 	eventsView,
 	liveStackView,
@@ -24,6 +25,7 @@ import {
 	statusViews,
 } from "../core/dashboard";
 import type { AssemblyDiff, ResourceChange } from "../core/diff";
+import type { DriftReport } from "../core/drift";
 import type { StackInfo } from "../core/model";
 import { Session } from "../core/session";
 import { removeFolder } from "./remove-folder";
@@ -161,6 +163,7 @@ describe("dashboard of the sample app", { timeout: 300_000 }, () => {
 			environment: "dev",
 			aws: { connected: false, ...rest.aws },
 			statuses: [],
+			driftChecks: [],
 			...rest.info,
 		},
 		route: { from: "apps", ...route },
@@ -247,6 +250,58 @@ describe("dashboard of the sample app", { timeout: 300_000 }, () => {
 		assert.match(online, /too &lt;big&gt;/);
 		assert.match(online, /Load last hour/);
 		assert.doesNotMatch(online, /<big>|undefined|\[object/);
+	});
+
+	it("shows drift apart from sync, pinned to its line, escaped", () => {
+		const route = { page: "stack", stack: "/Dev/Orders" };
+		const report: DriftReport = {
+			status: "Drifted",
+			checkedAt: "2026-01-02T00:00:00.000Z",
+			resources: [
+				{
+					logicalId: detail.resources[0].logicalId,
+					type: "AWS::Lambda::Function",
+					deleted: false,
+					properties: [
+						{ path: "/Description", expected: undefined, actual: "<img src=x>" },
+						{ path: "/Environment", expected: "a".repeat(900), actual: "b" },
+					],
+				},
+			],
+			compared: 4,
+			notCompared: ["Custom::A", "Custom::A", "AWS::X::Y"],
+			warnings: ["no permission for <x>"],
+		};
+		const view = driftReportView(app, orders, report);
+		assert.equal(view.resources[0].source?.file, "lib/constructs/api-service.ts");
+		assert.equal(view.resources[0].properties[1].expected?.length, 501);
+
+		const old = { status: "NotChecked" as const };
+		const synced: StackStatus = { ...status, sync: "Synced", health: "Healthy", drift: old };
+		const statuses = statusViews([synced], new Map([["/Dev/Orders", report]]));
+		assert.equal(statuses[0].drift?.status, "Drifted");
+		const stack = { path: "/Dev/Orders", code: { value: localStackView(app, orders) }, drift: { value: view } };
+		const page = (info: object) =>
+			show(route, { aws: { connected: true }, info: { statuses, ...info }, parts: { stack } });
+		const markup = page({});
+		assert.match(markup, /Synced/);
+		assert.match(markup, /Drifted/);
+		assert.match(markup, /&lt;img src=x&gt;/);
+		assert.match(markup, /not set/);
+		assert.match(markup, /4 resources compared/);
+		assert.match(markup, /Custom::A \(2\), AWS::X::Y">3 not compared/);
+		assert.match(markup, /no permission for &lt;x&gt;/);
+		assert.doesNotMatch(markup, /<img|undefined|\[object/);
+		assert.match(page({ driftChecks: ["/Dev/Orders"] }), /disabled[^>]*>.*Checking drift/s);
+
+		const cards = show({ page: "apps" }, { aws: { connected: true }, info: { statuses } });
+		assert.match(cards, /stack-card warning/);
+	});
+
+	it("says when the last drift check is older than the last deploy", () => {
+		const drift = { status: "InSync" as const, checkedAt: "2026-01-01T00:00:00.000Z" };
+		const [view] = statusViews([{ ...status, drift, lastUpdated: "2026-01-02T00:00:00.000Z" }]);
+		assert.equal(view.drift?.beforeDeploy, true);
 	});
 
 	it("shows a failed synth with its error, over the last good one when there is one", () => {

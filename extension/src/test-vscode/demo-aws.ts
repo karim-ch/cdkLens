@@ -29,6 +29,9 @@ const STATUS: Record<string, string | undefined> = {
 	"/Dev/Catalog": undefined,
 };
 
+/** In sync with the code, but its function was changed in the console. */
+const DRIFTED = "/Prod/Catalog";
+
 /** What is deployed is the local template, except for these stacks. */
 const DEPLOYED: Record<string, (template: Template) => void> = {
 	"/Prod/Orders": (template) => {
@@ -69,6 +72,9 @@ export function installDemoAws(): Demo {
 			queries.map((query, i) => ({ ...query, points: points(query, hours, i * 11) })),
 		eventsSince: async (stack: StackInfo, since: number) => eventsOf(stack).filter((e) => Number(e.Timestamp) > since),
 		recentLogs: async () => logLines(),
+		startDriftDetection: async () => "detection",
+		driftDetection: async () => ({ DetectionStatus: "DETECTION_COMPLETE", StackDriftStatus: "DRIFTED" }),
+		resourceDrifts: async (stack: StackInfo) => driftsOf(stack),
 	};
 	for (const [name, answer] of Object.entries(answers)) {
 		const counted = (...args: never[]) => {
@@ -92,6 +98,10 @@ function summaryOf(model: AssemblyModel, stack: StackInfo): LiveStackSummary {
 		rawStatus,
 		lastUpdated: new Date(Date.now() - (deploying ? HOUR / 20 : (2 + index * 9) * HOUR)).toISOString(),
 		stackId: `arn:aws:cloudformation:${REGION}:${ACCOUNT}:stack/${stack.stackName}/0000000${index}`,
+		drift:
+			stack.path === DRIFTED
+				? { status: "Drifted", checkedAt: new Date(Date.now() - HOUR).toISOString() }
+				: { status: "NotChecked" },
 	};
 }
 
@@ -133,6 +143,23 @@ async function detailOf(model: AssemblyModel, stack: StackInfo): Promise<LiveSta
 		pending: await pendingChanges(nested, model, stack, deployedTemplate(stack), resources),
 		warnings: [],
 	};
+}
+
+function driftsOf(stack: StackInfo) {
+	return Object.entries(deployedTemplate(stack).Resources).map(([LogicalResourceId, { Type }]) => {
+		const changed = Type === "AWS::Lambda::Function";
+		return {
+			LogicalResourceId,
+			ResourceType: Type,
+			StackResourceDriftStatus: changed ? "MODIFIED" : /IAM|Permission/.test(Type) ? "NOT_CHECKED" : "IN_SYNC",
+			PropertyDifferences: changed
+				? [
+						{ PropertyPath: "/MemorySize", ExpectedValue: "512", ActualValue: "2048", DifferenceType: "NOT_EQUAL" },
+						{ PropertyPath: "/Timeout", ExpectedValue: "null", ActualValue: "60", DifferenceType: "ADD" },
+					]
+				: [],
+		};
+	});
 }
 
 function failureIn(resources: LiveResource[]): DeployFailure {

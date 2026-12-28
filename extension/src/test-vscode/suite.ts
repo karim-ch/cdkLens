@@ -148,6 +148,20 @@ export async function run() {
 			},
 		],
 		[
+			"checks a stack for drift only when asked, and pins it to the code",
+			async () => {
+				const stack = { path: "/Prod/Catalog" };
+				assert.equal(await ask("drift", stack), undefined);
+				assert.equal(demo.calls.startDriftDetection, undefined);
+				await ask("checkDrift", stack);
+				await until("the drift check", () => api.live.drift.running.length === 0);
+				const { resources } = await ask<{ resources: { source?: { file: string } }[] }>("drift", stack);
+				assert.ok(resources.length > 0);
+				assert.match(resources[0].source?.file ?? "", /^lib\//);
+				await assert.rejects(ask("checkDrift", { path: "/Nope" }), /No such stack/);
+			},
+		],
+		[
 			"switches environment, forgets the old answers and checks the new one",
 			async () => {
 				await ask("selectEnvironment", { name: "prod" });

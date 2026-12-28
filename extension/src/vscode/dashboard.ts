@@ -9,6 +9,7 @@ import { findNode } from "../core/assembly";
 import { explainAwsError } from "../core/aws";
 import {
 	type AppContext,
+	driftReportView,
 	eventHours,
 	eventsView,
 	liveStackView,
@@ -137,10 +138,22 @@ export class Dashboard implements vscode.Disposable {
 		},
 		openConsole: ({ url }) => openWebPage(url),
 
+		// Answers at once: the state says which stacks are being checked, and "drift" has the result.
+		checkDrift: (params) => this.live.checkDrift(this.currentApp().model, this.stackIn(params)),
+
 		// ---- Data from the synth and the last sweep ----
 
 		stack: (params) => localStackView(this.currentApp(), this.stackIn(params)),
 		outOfSync: () => outOfSyncView(this.currentApp(), this.live.check.statuses.values()),
+
+		drift: (params) => {
+			const stack = this.stackIn(params);
+			const { errors, reports } = this.live.drift;
+			const error = errors.get(stack.path);
+			if (error) throw new Error(error);
+			const report = reports.get(stack.path);
+			return report && driftReportView(this.currentApp(), stack, report);
+		},
 
 		// ---- Data asked from AWS ----
 
@@ -274,7 +287,9 @@ export class Dashboard implements vscode.Disposable {
 				error: live.error,
 				login: live.error && loginCommand(live.error, live.profiles),
 			},
-			statuses: statusViews(live.check.statuses.values()),
+			statuses: statusViews(live.check.statuses.values(), live.drift.reports),
+			driftChecks: live.drift.running,
+			driftsFinished: live.drift.finished,
 		};
 	}
 }

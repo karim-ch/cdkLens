@@ -10,7 +10,7 @@ Include what you found, how to reproduce it, and what an attacker could do with 
 
 - **It runs your CDK app** to synthesize it, as `cdk synth` would. Only open apps you trust, as with any CDK tool.
 - **It writes to your source only when you ask.** Previews put the file back byte for byte, also after a crash, on the next start. Applying an edit in VS Code writes the file, and undo restores it. Neither writes over changes saved in the meantime.
-- **AWS access is read-only.** The calls are listed in the README. A read-only IAM role is enough.
+- **AWS access is read-only.** The calls are listed in the README. A read-only IAM role is enough. Drift detection starts only when you ask for it, and changes no resource.
 - **Nothing leaves your machine** except the AWS calls you'd make yourself. There is no telemetry.
 
 ## Supported versions

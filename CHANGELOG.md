@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0
+
+- Drift, next to sync and health. Each stack shows whether CloudFormation last found changes made outside it, such as an edit in the console, and when. This takes no extra AWS call.
+- **Check drift** on a stack page runs CloudFormation drift detection on the stack and its nested stacks, and shows each changed property, expected and actual, with the line that created the resource. It runs only when you press it, and changes no resource.
+- The dashboard counts drifted stacks and can filter on them.
+
 ## 0.11.1
 
 First public release.

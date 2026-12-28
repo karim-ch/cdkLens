@@ -206,6 +206,12 @@ try {
 	await page.locator('[data-card][data-path="/Dev/Orders"]').click();
 	await page.locator("[data-chart] svg").first().waitFor();
 	await shoot("stack");
+	await page.locator(".tab", { hasText: "Applications" }).click();
+	await page.locator('[data-card][data-path="/Prod/Catalog"]').click();
+	await page.locator('[data-act="checkDrift"]').click();
+	await page.getByText("resources compared").waitFor({ timeout: 20_000 });
+	await pause(500);
+	await shoot("drift");
 
 	// The tour: the dashboard, a broken stack, what is out of sync, and what an edit would change.
 	await page.locator(".tab", { hasText: "Applications" }).click();

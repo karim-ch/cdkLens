@@ -93,6 +93,14 @@ templates of nested stacks are read through it (same template cache), so sync
 and resource status cover them. Deploy failures are still read from the
 deployable stack only.
 
+Drift (`core/drift.ts`) is separate from sync: it is what CloudFormation finds
+when it compares the deployed template with the live resources. The last known
+status comes with the `DescribeStacks` listing the sweep already makes, nested
+stacks included. A detection only runs when the user asks. It is started on the
+stack and on each nested stack, which CloudFormation leaves out, then polled. It
+keeps running across a new synth, since it is about what is deployed. What
+CloudFormation couldn't compare is counted, never reported as in sync.
+
 The dashboard (`vscode/dashboard.ts`) is one webview. Its page sends requests,
 all answered by one table of handlers that check every field, since the page
 shows text from AWS and from the app. The extension pushes a new state when
@@ -154,6 +162,7 @@ extension/src/
     diff.ts            whole-app template diffs
     save-impact.ts     which line caused which change after a save
     aws.ts             read-only view of what is deployed
+    drift.ts           CloudFormation drift detection, run on request
     template-cache.ts  deployed templates, kept by stack version
     app-status.ts      sync and health per stack, metrics, deploy events
     environments.ts    named environments: file, setting, detected or default

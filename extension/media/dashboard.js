@@ -10,7 +10,7 @@
 		info: undefined,
 		/** `from` is the page a stack was opened from, to go back to. */
 		route: { page: "apps", stack: undefined, from: "apps" },
-		filter: { text: "", sync: "", health: "" },
+		filter: { text: "", sync: "", health: "", drift: "" },
 		/** An action that failed, shown until the next one. */
 		notice: undefined,
 		/** The long tables shown whole, by name. Forgotten on the next page. */
@@ -19,7 +19,7 @@
 		// Parts that load on their own, each { loading, value, error }.
 		outOfSync: undefined,
 		events: undefined,
-		/** The stack on screen: { path, code, live, metrics, logGroup, logs }, the last ones being parts. */
+		/** The stack on screen: { path, code, live, drift, metrics, logGroup, logs }, the last ones being parts. */
 		stack: undefined,
 	};
 
@@ -95,6 +95,7 @@
 		const stack = state.stack;
 		load(stack, "code", "stack", { path });
 		if (!state.info.aws.connected) return;
+		load(stack, "drift", "drift", { path });
 		load(stack, "metrics", "metrics", { path });
 		await load(stack, "live", "liveStack", { path });
 		const groups = stack.live.value?.logGroups ?? [];
@@ -137,6 +138,8 @@
 		// The out of sync list is large; while a check runs, only a new stack in it is worth asking for it again.
 		const newOutOfSync = state.route.page === "out-of-sync" && outOfSyncCount(before) !== outOfSyncCount(info);
 		if (outdated || newOutOfSync) loadPage();
+		const path = state.route.page === "stack" ? state.stack?.path : undefined;
+		if (path && before?.driftsFinished !== info.driftsFinished) load(state.stack, "drift", "drift", { path });
 		render();
 	}
 
@@ -228,6 +231,7 @@
 		chooseApp: () => act("chooseApp"),
 		resynthesize: () => act("resynthesize"),
 		checkAws: () => act("checkAws"),
+		checkDrift: ({ path }) => act("checkDrift", { path }),
 		inspect: ({ path }) => act("inspect", { path }),
 		openSource: ({ path }) => act("openSource", { path }),
 		openConsole: ({ url }) => act("openConsole", { url }),
@@ -242,7 +246,7 @@
 			render();
 		},
 		clearFilters: () => {
-			state.filter.sync = state.filter.health = "";
+			state.filter.sync = state.filter.health = state.filter.drift = "";
 			render();
 		},
 		copy: ({ text }, button) => {

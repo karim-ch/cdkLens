@@ -1,15 +1,21 @@
 // What is actually deployed, read-only. Every AWS call in this file is a
-// Describe, Get, List or Filter: cdkLens never changes anything in your account.
+// Describe, Get, List or Filter, plus DetectStackDrift, which AWS counts as a read
+// too: cdkLens never changes anything in your account.
 
 import * as fs from "node:fs";
 import {
 	CloudFormationClient,
+	DescribeStackDriftDetectionStatusCommand,
+	type DescribeStackDriftDetectionStatusOutput,
 	DescribeStackEventsCommand,
+	DescribeStackResourceDriftsCommand,
 	DescribeStacksCommand,
+	DetectStackDriftCommand,
 	GetTemplateCommand,
 	ListStackResourcesCommand,
 	type Stack,
 	type StackEvent,
+	type StackResourceDrift,
 } from "@aws-sdk/client-cloudformation";
 import { CloudWatchClient, DescribeAlarmsCommand, GetMetricDataCommand } from "@aws-sdk/client-cloudwatch";
 import { CloudWatchLogsClient, FilterLogEventsCommand } from "@aws-sdk/client-cloudwatch-logs";
@@ -40,6 +46,14 @@ export interface Identity {
 /** "unreadable": the stack's region couldn't be listed with these credentials. */
 export type LiveStatus = "deployed" | "failed" | "in-progress" | "not-deployed" | "other-account" | "unreadable";
 
+/** Whether resources were changed outside CloudFormation, as of the last detection. */
+export type DriftStatus = "Drifted" | "InSync" | "NotChecked" | "Unknown";
+
+export interface StackDrift {
+	status: DriftStatus;
+	checkedAt?: string;
+}
+
 export interface LiveStackSummary {
 	stackPath: string;
 	stackName: string;
@@ -51,6 +65,8 @@ export interface LiveStackSummary {
 	rawStatus?: string;
 	lastUpdated?: string;
 	stackId?: string;
+	/** The last known drift, nested stacks included. Undefined when the stack isn't deployed. */
+	drift?: StackDrift;
 	error?: string;
 }
 
@@ -131,6 +147,24 @@ function liveStatus(cfnStatus: string | undefined): LiveStatus {
 
 function lastUpdated(stack: Stack | undefined): string | undefined {
 	return (stack?.LastUpdatedTime ?? stack?.CreationTime)?.toISOString();
+}
+
+/** Several stacks as one: drifted when any is, in sync only when all are. */
+export function worstDrift(statuses: (string | undefined)[]): DriftStatus {
+	if (statuses.includes("DRIFTED")) return "Drifted";
+	if (statuses.some((s) => !s || s === "NOT_CHECKED")) return "NotChecked";
+	return statuses.every((s) => s === "IN_SYNC") ? "InSync" : "Unknown";
+}
+
+/** What CloudFormation remembers of the last detection on a stack and its nested stacks. */
+function lastDrift(stack: Stack | undefined, nested: Stack[] = []): StackDrift | undefined {
+	if (!stack || stack.StackStatus === "DELETE_COMPLETE") return undefined;
+	const known = [stack, ...nested].map((s) => s.DriftInformation);
+	const times = known.map((d) => d?.LastCheckTimestamp?.getTime()).filter((t) => t !== undefined);
+	return {
+		status: worstDrift(known.map((d) => d?.StackDriftStatus)),
+		checkedAt: times.length > 0 ? new Date(Math.min(...times)).toISOString() : undefined,
+	};
 }
 
 // A whole-app sweep makes many calls; back off on throttling instead of failing.
@@ -217,6 +251,10 @@ export class AwsLive {
 			} catch (err) {
 				regionError = `Can't list stacks in ${region}: ${explainAwsError(err)}`;
 			}
+			const nestedOf = new Map<string, Stack[]>();
+			for (const child of deployed?.values() ?? []) {
+				if (child.RootId) nestedOf.set(child.RootId, [...(nestedOf.get(child.RootId) ?? []), child]);
+			}
 			for (const stack of stacks) {
 				const base = { stackPath: stack.path, stackName: stack.stackName, region, account: stack.account };
 				const mismatch = me && accountMismatch(stack, me, this.mappedProfile(stack.account));
@@ -235,6 +273,7 @@ export class AwsLive {
 					rawStatus: live?.StackStatus,
 					lastUpdated: lastUpdated(live),
 					stackId: live?.StackId,
+					drift: lastDrift(live, nestedOf.get(live?.StackId ?? "")),
 				});
 			}
 		}
@@ -298,6 +337,36 @@ export class AwsLive {
 			pending,
 			warnings,
 		};
+	}
+
+	/** Asks CloudFormation to compare a stack's resources with its template. Changes no resource. Returns the detection's id. */
+	async startDriftDetection(stack: StackInfo, stackName: string): Promise<string> {
+		const response = await this.cloudFormationIn(this.regionOf(stack), stack.account).send(
+			new DetectStackDriftCommand({ StackName: stackName }),
+		);
+		return response.StackDriftDetectionId ?? "";
+	}
+
+	/** How far a detection is. */
+	driftDetection(stack: StackInfo, detectionId: string): Promise<DescribeStackDriftDetectionStatusOutput> {
+		return this.cloudFormationIn(this.regionOf(stack), stack.account).send(
+			new DescribeStackDriftDetectionStatusCommand({ StackDriftDetectionId: detectionId }),
+		);
+	}
+
+	/** What the last detection found, for every resource it can compare. */
+	async resourceDrifts(stack: StackInfo, stackName: string): Promise<StackResourceDrift[]> {
+		const cfn = this.cloudFormationIn(this.regionOf(stack), stack.account);
+		const drifts: StackResourceDrift[] = [];
+		let nextToken: string | undefined;
+		do {
+			const page = await cfn.send(
+				new DescribeStackResourceDriftsCommand({ StackName: stackName, NextToken: nextToken, MaxResults: 100 }),
+			);
+			drifts.push(...(page.StackResourceDrifts ?? []));
+			nextToken = page.NextToken;
+		} while (nextToken);
+		return drifts;
 	}
 
 	/** Recent events from one log group, oldest first. Defaults to the last hour. */
@@ -632,7 +701,7 @@ export function constructPathsIn(model: AssemblyModel, stack: StackInfo, nestedS
 }
 
 /** The ARN of a deployed nested stack: the physical id of its resource in the template above it. */
-function nestedStackArn(resources: LiveResource[], nested: NestedStackInfo): string | undefined {
+export function nestedStackArn(resources: LiveResource[], nested: NestedStackInfo): string | undefined {
 	return resources.find(
 		(r) =>
 			r.type === "AWS::CloudFormation::Stack" && r.logicalId === nested.logicalId && r.nestedStack === nested.parent,

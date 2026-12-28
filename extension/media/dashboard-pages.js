@@ -162,6 +162,7 @@
 			const status = statuses.get(stack.path);
 			if (filter.sync && status?.sync !== filter.sync) return false;
 			if (filter.health && status?.health !== filter.health) return false;
+			if (filter.drift && status?.drift?.status !== filter.drift) return false;
 			return !text || `${stack.display} ${stack.services.map((s) => s.service).join(" ")}`.toLowerCase().includes(text);
 		};
 		const groups = info.map.groups
@@ -181,7 +182,7 @@
 			${info.map.services.length > 0 && serviceMix(info.map)}
 			<div class="toolbar">
 				<input id="search" type="search" placeholder="Filter stacks or services" aria-label="Filter stacks or services" value="${filter.text}" data-input="search" />
-				${(filter.sync || filter.health) && html`<button class="ghost" data-act="clearFilters">Clear filters</button>`}
+				${(filter.sync || filter.health || filter.drift) && html`<button class="ghost" data-act="clearFilters">Clear filters</button>`}
 				${info.aws.checking && sweepProgress(info.aws.checking)}
 				<span class="legend"><span class="depends-on">depends on</span><span class="used-by">used by</span></span>
 			</div>
@@ -195,7 +196,8 @@
 	}
 
 	function statusFilters(statuses, filter) {
-		const count = (key, value) => statuses.filter((s) => s[key] === value).length;
+		const answerOf = (status, key) => (key === "drift" ? status.drift?.status : status[key]);
+		const count = (key, value) => statuses.filter((s) => answerOf(s, key) === value).length;
 		const stat = (key, value, badge) => {
 			const on = filter[key] === value;
 			return html`<button class="stat ${on && "on"}" data-act="filter" data-key="${key}" data-value="${value}" aria-pressed="${on}">${badge}<span class="n">${count(key, value)}</span></button>`;
@@ -203,6 +205,7 @@
 		return html`<div class="summary">
 			${["Synced", "OutOfSync", "Missing"].map((value) => stat("sync", value, ui.syncBadge(value)))}
 			${["Healthy", "Progressing", "Degraded"].map((value) => stat("health", value, ui.healthBadge(value)))}
+			${stat("drift", "Drifted", ui.driftBadge("Drifted"))}
 		</div>`;
 	}
 
@@ -229,7 +232,7 @@
 		const rank = ({ path }) => {
 			const status = statuses.get(path);
 			if (!status) return 6;
-			return RANK[status.health] ?? (status.sync === "OutOfSync" ? 2 : 5);
+			return RANK[status.health] ?? (status.sync === "OutOfSync" || status.drift?.status === "Drifted" ? 2 : 5);
 		};
 		return [...stacks].sort((a, b) => rank(a) - rank(b) || b.resources - a.resources);
 	}
@@ -241,7 +244,7 @@
 			stack.usedBy.length > 0 && `used by ${stack.usedBy.length}`,
 		].filter(Boolean);
 		const badges = status
-			? html`${ui.syncBadge(status.sync)}${ui.healthBadge(status.health)}`
+			? html`${ui.syncBadge(status.sync)}${ui.healthBadge(status.health)}${status.drift?.status === "Drifted" && ui.driftBadge("Drifted")}`
 			: isChecking(aws) && ui.checkingBadge();
 		return html`<button class="stack-card ${ui.toneOf(status)}" data-act="stack" data-path="${stack.path}" data-card>
 			<span class="name" title="${stack.display}">${stack.name}</span>
@@ -268,7 +271,7 @@
 
 	function outOfSyncPage(state) {
 		const { info } = state;
-		const head = html`<div class="page-head"><div><h1>Out of sync</h1><p>Stacks whose deployed template differs from what the code synthesizes now. Asset hashes are ignored. This is not CloudFormation drift detection, which compares templates with live resources.</p></div></div>
+		const head = html`<div class="page-head"><div><h1>Out of sync</h1><p>Stacks whose deployed template differs from what the code synthesizes now. Asset hashes are ignored. Changes made outside CloudFormation are shown as drift on each stack's page.</p></div></div>
 			${awsPanel(state)}`;
 		if (!info.aws.connected && info.statuses.length === 0) return head;
 		return html`${head}${part(state.outOfSync, (stacks) =>
@@ -371,6 +374,7 @@
 			${awsPanel(state)}
 			${status && stackStatus(status, live?.value)}
 			${info.aws.connected && part(live, (detail) => deployState(detail, state))}
+			${info.aws.connected && status?.drift && drift(state, status.drift)}
 			${status?.services.length > 0 && ecsServices(status.services)}
 			${status?.alarms.length > 0 && alarms(status.alarms)}
 			${info.aws.connected && metrics(state.stack)}
@@ -382,7 +386,7 @@
 		return html`<div class="page-head">
 			<div><h1>${card.name}</h1><p>${card.display}${status?.cfnStatus && html` · <span class="mono">${status.cfnStatus}</span>`}${status?.lastUpdated && ` · deployed ${timeAgo(status.lastUpdated)}`}</p></div>
 			<span class="spacer"></span>
-			${status ? html`${ui.syncBadge(status.sync)}${ui.healthBadge(status.health)}` : isChecking(aws) && ui.checkingBadge()}
+			${status ? html`${ui.syncBadge(status.sync)}${ui.healthBadge(status.health)}${status.drift?.status === "Drifted" && ui.driftBadge("Drifted")}` : isChecking(aws) && ui.checkingBadge()}
 			<button class="ghost" data-act="inspect" data-path="${card.path}" title="Where the stack comes from, its values, and what an edit would change">${icon("inspect")}Inspect</button>
 			${detail?.consoleUrl && html`<button class="ghost" data-act="openConsole" data-url="${detail.consoleUrl}" title="Open the stack in the AWS console">${icon("external")}CloudFormation</button>`}
 		</div>`;
@@ -430,6 +434,42 @@
 			<h2>Out of sync <span class="sub">${plural(detail.changes.length, "resource")} would change on the next deploy</span></h2>
 			<div class="panel">${changesTable(state, detail.changes, path, LONG_TABLE)}
 				${deployCommand && html`<div class="panel-body">${ui.command(deployCommand, "sync")}</div>`}</div>`;
+	}
+
+	/** What was changed outside CloudFormation. Checked only when asked. */
+	function drift(state, { status, checkedAt, beforeDeploy }) {
+		const { path, drift: slot } = state.stack;
+		const checking = state.info.driftChecks.includes(path);
+		const when = checkedAt && `Last check ${timeAgo(checkedAt)}${beforeDeploy ? ", before the last deploy" : ""}`;
+		return html`<h2>Drift <span class="sub">Changes made outside CloudFormation</span></h2><div class="panel">
+			<div class="panel-head">${ui.driftBadge(status)}${when && html`<span class="dim">${when}</span>`}<span class="spacer"></span>
+				<button class="ghost ${checking && "spin"}" data-act="checkDrift" data-path="${path}" ${checking && "disabled"} title="Run CloudFormation drift detection on this stack. Changes no resource.">${icon(checking ? "progress" : "refresh")}${checking ? "Checking drift" : "Check drift"}</button></div>
+			${!checking && slot?.error && html`<div class="panel-body critical">${slot.error}</div>`}
+			${slot?.value && driftReport(state, slot.value)}</div>`;
+	}
+
+	function driftReport(state, { resources, compared, notCompared, warnings }) {
+		const { path } = state.stack;
+		const skipped = notCompared.reduce((sum, { count }) => sum + count, 0);
+		const types = notCompared.map(({ type, count }) => (count > 1 ? `${type} (${count})` : type)).join(", ");
+		// An absent side has no value; JSON null would be shown as the text.
+		const value = (text) => (text === undefined ? html`<span class="dim">not set</span>` : html`<code>${text}</code>`);
+		return html`${
+			resources.length > 0 &&
+			html`<table><thead><tr><th>Drift</th><th>Resource</th><th>Expected → actual</th><th>Code</th></tr></thead>
+			${ui.rows(state, "drift", resources, LONG_TABLE, (resource) => {
+				const [tone, label] = resource.deleted ? ["delete", "deleted"] : ["update", "modified"];
+				return html`<tr><td><span class="tag ${tone}">${label}</span></td>
+					<td>${ui.resourceCell(resource, path, html`<span class="dim">${resource.type}</span>`)}</td>
+					<td>${resource.properties.map(({ path: property, expected, actual }) => html`<div class="reason"><b>${property.replace(/^\//, "")}</b> ${value(expected)} → ${value(actual)}</div>`)}</td>
+					<td>${ui.codeCell(resource)}</td></tr>`;
+			})}</table>`
+		}
+			<div class="panel-body dim">
+				<div>${plural(compared, "resource")} compared${skipped > 0 && html` · <span title="${types}">${skipped} not compared</span>`}</div>
+				${warnings.map((warning) => html`<div class="warning">${warning}</div>`)}
+				${resources.length > 0 && html`<div>A deploy only updates resources whose template changed, so it may not revert drift.</div>`}
+			</div>`;
 	}
 
 	function ecsServices(services) {

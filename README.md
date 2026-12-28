@@ -38,12 +38,17 @@ It works on TypeScript and JavaScript apps with nothing to set up, and on [Pytho
 
 - **Sync:** whether the deployed template matches your code.
 - **Health:** failed deploys, firing alarms, and ECS services short of tasks.
+- **Drift:** whether CloudFormation last found resources changed outside it, for example in the console.
 
 <img src="docs/images/dashboard.png" alt="The dashboard: the stacks of the app with their sync and health" />
 
 **Out of sync** links each difference to its line of code, with the `cdk deploy` command to copy. You run it yourself.
 
 <img src="docs/images/out-of-sync.png" alt="Out of sync: each change with its source line, and the deploy command to copy" />
+
+**Sync and drift are different.** Sync compares your code with the deployed template. Drift compares that template with the live resources. After an edit in the console, a stack can be in sync and drifted. **Check drift** on a stack page runs CloudFormation drift detection, and shows each changed property, expected and actual, next to its line of code.
+
+<img src="https://raw.githubusercontent.com/karim-ch/cdkLens/main/docs/images/drift.png" alt="A stack in sync with the code, but drifted: the memory and timeout of its function were changed outside CloudFormation" />
 
 A stack page has the last failed deploy with its reason and source line, pending changes, alarms, metrics, logs, and a console link for every resource.
 
@@ -91,7 +96,7 @@ cdklens impact lib/constructs/api-service.ts:28 sortKey.name=id --fail-on-replac
 ## Safety
 
 - **Doesn't deploy.** This version only synthesizes. It calls no AWS write API.
-- **AWS is optional and read-only.** Nothing is read until you connect. It then calls `GetCallerIdentity`, `DescribeStacks`, `GetTemplate`, `ListStackResources`, `DescribeStackEvents`, `FilterLogEvents`, `DescribeAlarms`, `DescribeServices` and `GetMetricData`. A read-only role is enough. With a narrower one, what can't be read is marked Unknown with the reason.
+- **AWS is optional and read-only.** Nothing is read until you connect. It then calls `GetCallerIdentity`, `DescribeStacks`, `GetTemplate`, `ListStackResources`, `DescribeStackEvents`, `FilterLogEvents`, `DescribeAlarms`, `DescribeServices` and `GetMetricData`. **Check drift** adds `DetectStackDrift`, `DescribeStackDriftDetectionStatus` and `DescribeStackResourceDrifts`; it runs only when you press it and changes no resource. A read-only role is enough: the AWS managed `ReadOnlyAccess` policy covers all of them. With a narrower one, what can't be read is marked Unknown with the reason.
 - **Puts your files back.** A preview always restores the file, also after a crash, and never over changes you saved meanwhile. An edit is refused when the source has changed since it was inspected.
 - **Leaves `cdk.out` alone.** Its output goes to its own folder.
 - **No telemetry.** See [SECURITY.md](SECURITY.md).
@@ -125,6 +130,7 @@ cdklens impact lib/constructs/api-service.ts:28 sortKey.name=id --fail-on-replac
 - **Languages.** Java, C# and Go apps are not supported: their stack traces don't point at your source. Python apps can be traced, not edited.
 - **Literal values only.** Computed values are shown with the reason they can't be edited. Often the layer above can be.
 - **Every preview is a full synth.** Once warm, that is under a second for a small app and 5 to 6 seconds for one with 160 stacks and 3,200 resources, the largest it was tested on.
+- **Drift.** CloudFormation doesn't support every resource type, and needs read access to each resource it compares. The stack page says how many were compared. A check can take a few minutes on a large stack.
 - **Lookups.** Apps that use `fromLookup` need AWS credentials or a filled `cdk.context.json`, as for `cdk synth`.
 
 ## Contributing

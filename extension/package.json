@@ -2,7 +2,7 @@
 	"name": "cdklens",
 	"displayName": "cdkLens",
 	"description": "Like Argo CD and OpenLens, for AWS CDK: sync and health of every stack, the line of code behind each resource, and what an edit would change. Only reads from AWS.",
-	"version": "0.11.1",
+	"version": "0.12.0",
 	"publisher": "karim-ch",
 	"license": "MIT",
 	"icon": "media/icon.png",

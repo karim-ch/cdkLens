@@ -12,6 +12,7 @@ import {
 	type LiveStackSummary,
 	type MetricQuery,
 	pendingChanges,
+	type StackDrift,
 } from "./aws";
 import type { AssemblyDiff } from "./diff";
 import type { AssemblyModel, StackInfo } from "./model";
@@ -33,6 +34,8 @@ export interface StackStatus {
 	stackId?: string;
 	/** What deploying the local code would change. */
 	pending?: AssemblyDiff;
+	/** Changes made outside CloudFormation, as of the last detection. Separate from sync and health. */
+	drift?: StackDrift;
 	alarms: (AlarmState & { constructPath?: string })[];
 	services: (EcsServiceState & { constructPath?: string })[];
 	/** Reads that failed, e.g. "ECS services: no permission for ecs:DescribeServices". */
@@ -83,6 +86,7 @@ export async function checkStack(
 		cfnStatus: summary?.rawStatus,
 		lastUpdated: summary?.lastUpdated,
 		stackId: summary?.stackId,
+		drift: summary?.drift,
 		alarms: [],
 		services: [],
 		reasons: [],

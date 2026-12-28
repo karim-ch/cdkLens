@@ -6,13 +6,16 @@ import * as path from "node:path";
 import type { DeployEvent, StackStatus } from "./app-status";
 import {
 	consoleUrl,
+	constructPathsIn,
 	type LiveResource,
 	type LiveStackDetail,
 	localTemplateOf,
 	logGroupsFor,
+	type StackDrift,
 	stackConsoleUrl,
 } from "./aws";
 import type { AssemblyDiff, ResourceChange } from "./diff";
+import type { DriftReport } from "./drift";
 import type { Environment } from "./environments";
 import type { AssemblyModel, StackInfo } from "./model";
 import { serviceOf } from "./services";
@@ -33,10 +36,14 @@ export function sourceOf({ model, root }: AppContext, constructPath: string | un
 	return frame && { file: shortFile(root, frame.file), line: frame.line };
 }
 
-/** Each stack's status without its list of changes, which only the page about it needs. */
-export function statusViews(statuses: Iterable<StackStatus>) {
+/**
+ * Each stack's status without its list of changes, which only the page about it needs.
+ * A detection run from here can be newer than what the last sweep read.
+ */
+export function statusViews(statuses: Iterable<StackStatus>, reports?: ReadonlyMap<string, DriftReport>) {
 	return [...statuses].map(({ pending, ...status }) => ({
 		...status,
+		drift: driftView(status, reports?.get(status.stackPath)),
 		changes: pending?.totals.resources ?? 0,
 	}));
 }
@@ -91,6 +98,47 @@ export function liveStackView(app: AppContext, stack: StackInfo, detail: LiveSta
 		failures: detail.failures.map((failure) => ({ ...failure, source: sourceOf(app, failure.constructPath) })),
 		changes: detail.pending && changesIn(app, detail.pending),
 		logGroups: stackLogGroups(stack, detail.resources),
+	};
+}
+
+function driftView(status: StackStatus, report: DriftReport | undefined) {
+	const swept = status.drift;
+	const newest: StackDrift | undefined =
+		report && (swept?.checkedAt ?? "") < report.checkedAt
+			? { status: report.status, checkedAt: report.checkedAt }
+			: swept;
+	const { lastUpdated } = status;
+	return (
+		newest && { ...newest, beforeDeploy: Boolean(newest.checkedAt && lastUpdated && newest.checkedAt < lastUpdated) }
+	);
+}
+
+/** A template or live value can be a whole policy document. */
+const MAX_VALUE = 500;
+const shortValue = (value: string | undefined) =>
+	value && value.length > MAX_VALUE ? `${value.slice(0, MAX_VALUE)}…` : value;
+
+/** What a detection found, each resource with the line that created it. */
+export function driftReportView(app: AppContext, stack: StackInfo, report: DriftReport) {
+	const notCompared = new Map<string, number>();
+	for (const type of report.notCompared) notCompared.set(type, (notCompared.get(type) ?? 0) + 1);
+	return {
+		...report,
+		notCompared: [...notCompared].map(([type, count]) => ({ type, count })),
+		resources: report.resources.map((resource) => {
+			const constructPath = constructPathsIn(app.model, stack, resource.nestedStack).get(resource.logicalId);
+			return {
+				...resource,
+				properties: resource.properties.map(({ path, expected, actual }) => ({
+					path,
+					expected: shortValue(expected),
+					actual: shortValue(actual),
+				})),
+				service: serviceOf(resource.type),
+				constructPath,
+				source: sourceOf(app, constructPath),
+			};
+		}),
 	};
 }
 

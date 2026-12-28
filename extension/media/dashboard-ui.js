@@ -8,6 +8,8 @@
 		sync: '<path d="M20 11a8 8 0 0 0-14.9-3.9M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.9 3.9M20 20v-4h-4"/>',
 		ghost: '<circle cx="12" cy="12" r="9" stroke-dasharray="3 3"/>',
 		question: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/>',
+		drift:
+			'<path d="M6 3v12"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/>',
 		heart: '<path d="M19.5 12.6 12 20l-7.5-7.4a4.9 4.9 0 0 1 7.5-6.3 4.9 4.9 0 0 1 7.5 6.3z"/>',
 		broken:
 			'<path d="M19.5 12.6 12 20l-7.5-7.4a4.9 4.9 0 0 1 7.5-6.3 4.9 4.9 0 0 1 7.5 6.3z"/><path d="m12 6.3-2 4 4 2-2 4"/>',
@@ -44,6 +46,13 @@
 		Unknown: ["unknown", "question", "Unknown"],
 	};
 
+	const DRIFT = {
+		Drifted: ["warning", "drift", "Drifted"],
+		InSync: ["good", "check", "No drift"],
+		NotChecked: ["unknown", "question", "Not checked"],
+		Unknown: ["unknown", "question", "Unknown"],
+	};
+
 	function badge(tone, iconName, label, { title = "", spin = false } = {}) {
 		return html`<span class="badge ${tone} ${spin && "spin"}" title="${title}">${icon(iconName)}${label}</span>`;
 	}
@@ -54,6 +63,10 @@
 	function healthBadge(health) {
 		const [tone, name, label] = HEALTH[health] ?? HEALTH.Unknown;
 		return badge(tone, name, label, { title: `Health: ${label}`, spin: name === "progress" });
+	}
+	function driftBadge(status) {
+		const [tone, name, label] = DRIFT[status] ?? DRIFT.Unknown;
+		return badge(tone, name, label, { title: `Drift: ${label}` });
 	}
 	const checkingBadge = () => badge("info", "progress", "Checking", { spin: true });
 
@@ -71,11 +84,12 @@
 		return badge(tone, name, status.replaceAll("_", " ").toLowerCase(), { spin: spin && name === "progress" });
 	}
 
-	/** The tone that sums up a stack: its health, or a warning when healthy but out of sync. */
+	/** The tone that sums up a stack: its health, or a warning when healthy but out of sync or drifted. */
 	function toneOf(status) {
 		if (!status) return "none";
 		const [tone] = HEALTH[status.health] ?? HEALTH.Unknown;
-		return tone === "good" && status.sync === "OutOfSync" ? "warning" : tone;
+		const differs = status.sync === "OutOfSync" || status.drift?.status === "Drifted";
+		return tone === "good" && differs ? "warning" : tone;
 	}
 
 	function callout(tone, body) {
@@ -134,6 +148,7 @@
 		badge,
 		syncBadge,
 		healthBadge,
+		driftBadge,
 		checkingBadge,
 		cfnBadge,
 		toneOf,

@@ -10,6 +10,7 @@ import {
 	localTemplateOf,
 	logGroupsFor,
 } from "../core/aws";
+import { DriftChecks, detectDrift } from "../core/drift";
 import type { AssemblyModel, StackInfo } from "../core/model";
 import type { Controller } from "./controller";
 import type { Environments } from "./environments";
@@ -48,6 +49,8 @@ export class LiveService implements vscode.Disposable {
 	readonly onDidProgress = this.progressed.event;
 	/** Sync and health of every stack, from the last sweep. */
 	readonly check = new AppCheck(() => this.progressed.fire());
+	/** Drift detections the user started. They outlive a new synth: they are about what is deployed. */
+	readonly drift = new DriftChecks(() => this.progressed.fire());
 
 	constructor(
 		private readonly context: vscode.ExtensionContext,
@@ -148,6 +151,12 @@ export class LiveService implements vscode.Disposable {
 		return cached(this.statuses, model, () => aws.summaries(model));
 	}
 
+	/** Starts a drift detection on one stack. How it goes is in `drift`. */
+	checkDrift(model: AssemblyModel, stack: StackInfo) {
+		const aws = this.client();
+		void this.drift.run(stack.path, (signal) => detectDrift(aws, model, stack, { signal }));
+	}
+
 	/** Log groups belonging to resources at or under `nodePath`. A stack gets all of its own. */
 	logGroups(detail: LiveStackDetail, stack: StackInfo, nodePath: string) {
 		const owned = (p?: string) => !!p && (p === nodePath || p.startsWith(`${nodePath}/`));
@@ -219,6 +228,7 @@ export class LiveService implements vscode.Disposable {
 
 	dispose() {
 		this.stopTails();
+		this.drift.forget();
 		this.release();
 		this.changed.dispose();
 		this.progressed.dispose();
@@ -242,6 +252,7 @@ export class LiveService implements vscode.Disposable {
 		this.attempt++;
 		this.stopTails();
 		this.check.forget();
+		this.drift.forget();
 		this.drop();
 	}
 
